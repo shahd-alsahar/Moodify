@@ -124,7 +124,7 @@ python main.py
 
 | Member | Responsibility | Branch |
 |---|---|---|
-| Member 1 | GUI, Audio Visualization, Dynamic Mood UI & Integration | member-1-gui |
+| Youssef Abdalla | GUI, Audio Visualization, Dynamic Mood UI & Integration | member-1-gui |
 | Member 2 | Emotion Detection, Gesture Recognition & Camera Management | member-2-camera-ai |
 | Member 3 | Music Player, Crossfade & Audio Control | member-3-music-player |
 | Member 4 | Audio Analysis & Recommendation System | member-4-recommendation |
