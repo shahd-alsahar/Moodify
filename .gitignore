@@ -1,0 +1,41 @@
+
+# Virtual environments
+.venv/
+.venv311/
+venv/
+
+# PyCharm settings
+.idea/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local configuration
+.env
+.env.*
+local_config.py
+
+# Database
+*.db
+*.sqlite
+*.sqlite3
+
+# AI Models
+models/
+*.h5
+*.keras
+*.onnx
+
+# Music files
+*.mp3
+*.wav
+*.flac
+
+# Temporary files
+temp/
+logs/
+*.log
+
+# Windows files
+Thumbs.db
