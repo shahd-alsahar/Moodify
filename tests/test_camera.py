@@ -1,11 +1,6 @@
-# Moodify Team Assignment
-# ========================================
-# Owner: Member 2
-# Branch: member-2-camera-ai
-# Task: Emotion Detection, Gesture Recognition & Camera Management
-# Responsibility: Test live camera capture.
-# ========================================
 
+# Owner: Member 2
+# Responsibility: Test Camera Manager.
 
 import cv2
 import time
@@ -15,66 +10,57 @@ from core.camera_manager import CameraManager
 
 def main():
 
-    camera = CameraManager()
+    print("=== Moodify Camera Test ===")
+    print("1. Laptop Camera")
+    print("2. Mobile IP Camera")
 
-    if not camera.start():
+    choice = input("Choose camera: ").strip()
+
+    if choice == "1":
+        source = 0
+
+    elif choice == "2":
+        source = input("Enter camera URL: ").strip()
+
+    else:
+        print("Invalid choice.")
         return
 
-    previous_time = None
-    fps = 0
+    camera = CameraManager(camera_index=source)
+
+    if not camera.start():
+        print("ERROR:", camera.get_error())
+        return
+
+    print("Camera started successfully!")
+    print("Press Q to exit.")
+
+    previous_time = time.perf_counter()
 
     try:
-
         while True:
 
             frame = camera.get_frame()
 
             if frame is None:
-                print("[ERROR] Failed to read frame.")
+                print("ERROR:", camera.get_error())
                 break
 
-            # Calculate FPS
             current_time = time.perf_counter()
+            elapsed = current_time - previous_time
 
-            if previous_time is not None:
-                elapsed = current_time - previous_time
-
-                if elapsed > 0:
-                    fps = 1 / elapsed
+            fps = 1 / elapsed if elapsed > 0 else 0
 
             previous_time = current_time
 
-            # Display project name
-            cv2.putText(
-                frame,
-                "MOODIFY - Camera Test",
-                (15, 30),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
-                (200, 120, 255),
-                2
-            )
-
-            # Display FPS
             cv2.putText(
                 frame,
                 f"FPS: {fps:.1f}",
-                (15, 65),
+                (20, 35),
                 cv2.FONT_HERSHEY_SIMPLEX,
-                0.7,
+                0.8,
                 (0, 255, 0),
                 2
-            )
-
-            # Exit instructions
-            cv2.putText(
-                frame,
-                "Press Q to exit",
-                (15, frame.shape[0] - 20),
-                cv2.FONT_HERSHEY_SIMPLEX,
-                0.6,
-                (255, 255, 255),
-                1
             )
 
             cv2.imshow("Moodify Camera Test", frame)
@@ -83,9 +69,9 @@ def main():
                 break
 
     finally:
-
         camera.stop()
         cv2.destroyAllWindows()
+        print("Camera closed successfully.")
 
 
 if __name__ == "__main__":
