@@ -1,0 +1,314 @@
+/* Moodify Team Assignment
+Owner: Shared
+Branch: main (Pull Request only, frozen Day-0 contracts)
+Task: Shared Contracts, Design Tokens & Contract Tests
+Responsibility: Frozen retro design tokens and QSS styling for all pages.
+*/
+
+/* ==========================================================================
+   Moodify — FROZEN retro analog design tokens (Day-0)
+   Colors sampled directly from the Figma mockups. QSS has no variables, so
+   the palette is repeated as literals; change values HERE only, via one PR to main.
+
+   PALETTE (sampled from design)
+     Parchment        #FCF9F0   page background
+     Surface          #F6F4EB   cards / panels
+     Surface Alt      #F0EEE5   inputs, pills, table headers
+     Border           #E3E3DA   1px hairlines
+     Border Strong    #BBB9B1   inputs / dividers needing contrast
+     Studio Olive     #2C412A   primary buttons, active nav, headings
+     Ink              #1D1B18   primary text
+     Ink Muted        #6F6E6B   secondary text
+     Antique Brass    #BF8D3F   gramophone ring, dials, ornaments
+     Burnt Tangerine  #C7793D   accent bars, highlights
+     Burnt Umber      #8D4C19   accent button ("Play Mix")
+     Peach            #E6CDB2   soft accent fill
+
+   MOOD ACCENTS (via [mood="..."] property; Member 1 sets it). calm/happy/energetic
+   come from the Themes mockup; "sad" (plum) is approximate: tune in DESIGN pass.
+     calm #2C412A   happy #BF8D3F   energetic #C7793D   sad #6B4A5E
+
+   HOOKS (property / objectName conventions all members follow)
+     QLabel[role="title"|"subtitle"|"muted"|"mono"]
+     QPushButton[variant="primary"|"accent"|"ghost"]   QPushButton[chip="true"]   QPushButton[nav="true"]
+     QFrame[card="true"]    QFrame#TunerBar    QLabel#StatusPill    QLabel#Brand
+   ========================================================================== */
+
+* {
+    font-family: "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    font-size: 12px;
+    color: #1D1B18;
+}
+
+QWidget,
+QMainWindow,
+QDialog {
+    background-color: #FCF9F0;
+}
+
+QLabel {
+    background: transparent;
+}
+/* Page + card headings use the bookish serif from the mockups */
+QLabel[role="title"] {
+    font-family: "Georgia", "Libre Baskerville", "Times New Roman", serif;
+    font-size: 22px;
+    font-weight: bold;
+    color: #1D1B18;
+}
+QLabel[role="subtitle"] {
+    font-family: "Georgia", "Libre Baskerville", "Times New Roman", serif;
+    font-size: 14px;
+    font-weight: bold;
+    color: #1D1B18;
+}
+QLabel[role="muted"] {
+    color: #6F6E6B;
+    font-size: 11px;
+}
+/* Tiny uppercase meta lines: "DEEPFACE · OPENCV", "30 FPS" */
+QLabel[role="mono"] {
+    font-family: "JetBrains Mono", "Menlo", "Consolas", "Courier New", monospace;
+    font-size: 10px;
+    color: #6F6E6B;
+}
+
+/* ---- Buttons ---------------------------------------------------------- */
+QPushButton {
+    background-color: #F6F4EB;
+    border: 1px solid #BBB9B1;
+    border-radius: 6px;
+    padding: 6px 12px;
+    color: #1D1B18;
+}
+QPushButton:hover   { background-color: #F0EEE5; }
+QPushButton:pressed { background-color: #E3E3DA; }
+QPushButton:disabled {
+    color: #A7A9A1;
+    border-color: #E3E3DA;
+}
+/* Olive: "Scan Mood", "Save Preferences", "New Playlist" */
+QPushButton[variant="primary"] {
+    background-color: #2C412A;
+    border: 1px solid #2C412A;
+    color: #FCF9F0;
+    font-weight: bold;
+}
+QPushButton[variant="primary"]:hover   { background-color: #38523A; }
+QPushButton[variant="primary"]:pressed { background-color: #1F2F1E; }
+/* Burnt umber: "Play Mix" */
+QPushButton[variant="accent"] {
+    background-color: #8D4C19;
+    border: 1px solid #8D4C19;
+    color: #FCF9F0;
+    font-weight: bold;
+}
+QPushButton[variant="accent"]:hover   { background-color: #A25A21; }
+QPushButton[variant="accent"]:pressed { background-color: #703B11; }
+QPushButton[variant="ghost"] {
+    background-color: transparent;
+    border: 1px solid transparent;
+}
+QPushButton[variant="ghost"]:hover { background-color: #F0EEE5; }
+
+/* Mood filter chips: All / Calm / Happy / Energetic / Sad */
+QPushButton[chip="true"] {
+    background-color: #F0EEE5;
+    border: 1px solid #E3E3DA;
+    border-radius: 10px;
+    padding: 2px 10px;
+    font-size: 10px;
+}
+QPushButton[chip="true"]:hover   { border-color: #BBB9B1; }
+QPushButton[chip="true"]:checked {
+    background-color: #2C412A;
+    border-color: #2C412A;
+    color: #FCF9F0;
+}
+
+/* ---- Top Analog Tuner Bar (light bar, pill nav, status pill) ------------ */
+QFrame#TunerBar {
+    background-color: #FCF9F0;
+    border: none;
+    border-bottom: 1px solid #E3E3DA;
+}
+QLabel#Brand {
+    font-family: "Georgia", "Libre Baskerville", "Times New Roman", serif;
+    font-size: 13px;
+    font-weight: bold;
+}
+QPushButton[nav="true"] {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 11px;
+    padding: 3px 10px;
+    font-size: 10px;
+    color: #1D1B18;
+}
+QPushButton[nav="true"]:hover   { background-color: #F0EEE5; }
+QPushButton[nav="true"]:checked {
+    background-color: #2C412A;
+    color: #FCF9F0;
+}
+QLabel#StatusPill {
+    background-color: #F0EEE5;
+    border: 1px solid #E3E3DA;
+    border-radius: 10px;
+    padding: 2px 10px;
+    font-family: "JetBrains Mono", "Menlo", "Consolas", "Courier New", monospace;
+    font-size: 10px;
+}
+QLabel#StatusPill[mood="calm"]      { border-color: #2C412A; }
+QLabel#StatusPill[mood="happy"]     { border-color: #BF8D3F; }
+QLabel#StatusPill[mood="energetic"] { border-color: #C7793D; }
+QLabel#StatusPill[mood="sad"]       { border-color: #6B4A5E; }
+
+/* ---- Cards ------------------------------------------------------------ */
+QFrame[card="true"] {
+    background-color: #F6F4EB;
+    border: 1px solid #E3E3DA;
+    border-radius: 8px;
+}
+QFrame[card="true"] QLabel { background: transparent; }
+/* Selected card (e.g. active theme, now-playing row) */
+QFrame[card="true"][selected="true"] {
+    background-color: #FCF9F0;
+    border: 1px solid #2C412A;
+}
+
+/* ---- Inputs ----------------------------------------------------------- */
+QLineEdit, QTextEdit, QPlainTextEdit, QSpinBox, QDoubleSpinBox, QComboBox {
+    background-color: #FCF9F0;
+    border: 1px solid #BBB9B1;
+    border-radius: 6px;
+    padding: 5px 8px;
+    selection-background-color: #2C412A;
+    selection-color: #FCF9F0;
+}
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus {
+    border-color: #2C412A;
+}
+QComboBox::drop-down { border: none; width: 18px; }
+QComboBox QAbstractItemView {
+    background-color: #FCF9F0;
+    border: 1px solid #BBB9B1;
+    selection-background-color: #2C412A;
+    selection-color: #FCF9F0;
+}
+QCheckBox, QRadioButton {
+    background: transparent;
+    spacing: 8px;
+}
+QCheckBox::indicator {
+    width: 14px;
+    height: 14px;
+    border: 1px solid #BBB9B1;
+    border-radius: 3px;
+    background: #FCF9F0;
+}
+QCheckBox::indicator:checked {
+    background: #2C412A;
+    border-color: #2C412A;
+}
+
+/* ---- Sliders / progress (seek bar, volume, emotion confidence bars) ---- */
+QSlider::groove:horizontal {
+    height: 4px;
+    background: #E3E3DA;
+    border-radius: 2px;
+}
+QSlider::sub-page:horizontal {
+    background: #2C412A;
+    border-radius: 2px;
+}
+QSlider::handle:horizontal {
+    width: 12px;
+    height: 12px;
+    margin: -4px 0;
+    border-radius: 6px;
+    background: #FCF9F0;
+    border: 2px solid #2C412A;
+}
+QProgressBar {
+    background-color: #E3E3DA;
+    border: none;
+    border-radius: 2px;
+    max-height: 4px;
+    text-align: center;
+}
+QProgressBar::chunk {
+    background-color: #2C412A;
+    border-radius: 2px;
+}
+QProgressBar[mood="calm"]::chunk      { background-color: #2C412A; }
+QProgressBar[mood="happy"]::chunk     { background-color: #BF8D3F; }
+QProgressBar[mood="energetic"]::chunk { background-color: #C7793D; }
+QProgressBar[mood="sad"]::chunk       { background-color: #6B4A5E; }
+
+/* ---- Tables / lists (track catalog, Up Next, favorites) ---------------- */
+QTableView, QTableWidget, QListView, QListWidget, QTreeView {
+    background-color: #FCF9F0;
+    alternate-background-color: #F6F4EB;
+    border: 1px solid #E3E3DA;
+    border-radius: 8px;
+    gridline-color: #E3E3DA;
+    selection-background-color: #F0EEE5;
+    selection-color: #1D1B18;
+}
+QHeaderView::section {
+    background-color: #F0EEE5;
+    color: #6F6E6B;
+    border: none;
+    border-bottom: 1px solid #E3E3DA;
+    padding: 5px 8px;
+    font-size: 10px;
+}
+
+/* ---- Tabs (Playlists / Favorites) as a segmented pill ------------------ */
+QTabWidget::pane {
+    border: none;
+    top: 4px;
+}
+QTabBar::tab {
+    background: #F0EEE5;
+    border: 1px solid #E3E3DA;
+    padding: 4px 14px;
+    font-size: 10px;
+}
+QTabBar::tab:first    { border-top-left-radius: 11px; border-bottom-left-radius: 11px; }
+QTabBar::tab:last     { border-top-right-radius: 11px; border-bottom-right-radius: 11px; }
+QTabBar::tab:selected {
+    background: #2C412A;
+    border-color: #2C412A;
+    color: #FCF9F0;
+}
+
+/* ---- Scrollbars -------------------------------------------------------- */
+QScrollBar:vertical   { background: transparent; width: 10px; margin: 0; }
+QScrollBar:horizontal { background: transparent; height: 10px; margin: 0; }
+QScrollBar::handle:vertical {
+    background: #BBB9B1;
+    border-radius: 4px;
+    min-height: 28px;
+    margin: 1px;
+}
+QScrollBar::handle:horizontal {
+    background: #BBB9B1;
+    border-radius: 4px;
+    min-width: 28px;
+    margin: 1px;
+}
+QScrollBar::add-line, QScrollBar::sub-line,
+QScrollBar::add-page, QScrollBar::sub-page {
+    background: none;
+    border: none;
+    width: 0;
+    height: 0;
+}
+
+QToolTip {
+    background-color: #1D1B18;
+    color: #FCF9F0;
+    border: 1px solid #BBB9B1;
+    padding: 4px 8px;
+}

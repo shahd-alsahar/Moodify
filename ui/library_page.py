@@ -1,8 +1,8 @@
 # Moodify Team Assignment
 # ========================================
-# Owner: Member 1
-# Branch: member-1-gui
-# Task: GUI, Audio Visualization, Dynamic Mood UI & Integration
-# Responsibility: Music library, search and filters.
+# Owner: Member 5
+# Branch: member-5-library-db
+# Task: Music Library, Playlists & SQLite Database
+# Responsibility: Music library, search and mood filters.
 # ========================================
 

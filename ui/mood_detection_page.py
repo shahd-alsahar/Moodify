@@ -2,7 +2,7 @@
 # ========================================
 # Owner: Member 2
 # Branch: member-2-camera-ai
-# Task: Emotion Detection, Gesture Recognition & Camera Management
-# Responsibility: Recognize hand gestures using MediaPipe.
+# Task: Gramophone Camera, Emotion & Gesture AI
+# Responsibility: AI mood detection page with circular camera in the gramophone horn.
 # ========================================
 

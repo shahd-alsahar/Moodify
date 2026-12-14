@@ -1,46 +1,65 @@
-
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
 
 structure = {
+    "shared": [
+        "__init__.py",
+        "models.py",
+        "event_bus.py",
+        "mocks.py"
+    ],
+
     "ui": [
         "__init__.py",
         "main_window.py",
         "home_page.py",
-        "mood_page.py",
-        "library_page.py",
-        "now_playing_page.py",
-        "playlists_page.py",
+        "themes_page.py",
         "settings_page.py",
-        "player_bar.py",
-        "styles.qss"
+        "mood_detection_page.py",
+        "gesture_page.py",
+        "now_playing_page.py",
+        "visualizer_page.py",
+        "recommendations_page.py",
+        "library_page.py",
+        "playlists_page.py"
+    ],
+
+    "ui/widgets": [
+        "__init__.py",
+        "feature_card.py"
+    ],
+
+    "ui/styles": [
+        "retro_tokens.qss"
     ],
 
     "ai": [
         "__init__.py",
+        "camera_manager.py",
         "emotion_detector.py",
-        "gesture_detector.py",
-        "audio_analyzer.py",
+        "gesture_recognizer.py",
         "recommender.py"
     ],
 
     "core": [
         "__init__.py",
-        "camera_manager.py",
-        "music_player.py",
+        "audio_player.py",
         "crossfade.py",
-        "visualizer.py"
+        "audio_analyzer.py",
+        "theme_manager.py"
     ],
 
     "database": [
         "__init__.py",
-        "db_manager.py"
+        "db_manager.py",
+        "metadata_scanner.py"
     ],
 
     "assets/icons": [],
     "assets/images": [],
     "assets/covers": [],
+    "assets/fonts": [],
 
     "music/happy": [],
     "music/sad": [],

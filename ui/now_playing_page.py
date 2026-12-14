@@ -1,8 +1,8 @@
 # Moodify Team Assignment
 # ========================================
-# Owner: Member 1
-# Branch: member-1-gui
-# Task: GUI, Audio Visualization, Dynamic Mood UI & Integration
-# Responsibility: Now playing page and audio visualization.
+# Owner: Member 3
+# Branch: member-3-player-visualizer
+# Task: Turntable Player, Crossfade & Audio Visualizer
+# Responsibility: Now playing page with spinning vinyl and transport controls.
 # ========================================
 

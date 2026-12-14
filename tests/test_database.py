@@ -1,8 +1,8 @@
 # Moodify Team Assignment
 # ========================================
 # Owner: Member 5
-# Branch: member-5-database
-# Task: Database & Music Collection
+# Branch: member-5-library-db
+# Task: Music Library, Playlists & SQLite Database
 # Responsibility: Test database operations.
 # ========================================
 
