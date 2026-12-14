@@ -2,7 +2,7 @@
 # ========================================
 # Owner: Member 2
 # Branch: member-2-camera-ai
-# Task: Emotion Detection, Gesture Recognition & Camera Management
+# Task: Gramophone Camera, Emotion & Gesture AI
 # Responsibility: Test live camera capture.
 # ========================================
 
@@ -10,7 +10,7 @@
 import cv2
 import time
 
-from core.camera_manager import CameraManager
+from ai.camera_manager import CameraManager
 
 
 def main():

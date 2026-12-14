@@ -2,7 +2,7 @@
 # ========================================
 # Owner: Member 2
 # Branch: member-2-camera-ai
-# Task: Emotion Detection, Gesture Recognition & Camera Management
+# Task: Gramophone Camera, Emotion & Gesture AI
 # Responsibility: Manage webcam capture and shared video frames.
 # ========================================
 
