@@ -67,18 +67,36 @@ def as_track(item, number: int = 0) -> Track:
     return Track(id=-(number + 1), title=path.stem, artist="Unknown Artist", file_path=str(path))
 
 
+def _no_op() -> None:
+    pass
+
+
+def _warm_up(obj: QObject) -> QObject:
+    """Prevent a PySide6 + Qt Multimedia freeze (deadlock).
+
+    The first time Qt calls connectNotify()/disconnectNotify() on an object created
+    from Python, PySide must take the Python lock (GIL) to check for a Python override,
+    then it remembers the answer. If that first time happens on Qt's audio thread
+    (when it deletes its renderer after a song change, seek or stop) while the GUI
+    thread holds the GIL, both threads wait for each other forever.
+    One connect + disconnect here makes that first check happen on the GUI thread."""
+    obj.destroyed.connect(_no_op)
+    obj.destroyed.disconnect(_no_op)
+    return obj
+
+
 class _Deck:
     """One QMediaPlayer with its own volume (QAudioOutput) and audio tap for the visualizer."""
 
     def __init__(self, parent: QObject) -> None:
-        self.output = QAudioOutput(parent)
-        self.player = QMediaPlayer(parent)
+        self.output = _warm_up(QAudioOutput(parent))
+        self.player = _warm_up(QMediaPlayer(parent))
         self.player.setAudioOutput(self.output)
         fmt = QAudioFormat()
         fmt.setSampleFormat(QAudioFormat.SampleFormat.Float)
         fmt.setChannelCount(1)
         fmt.setSampleRate(44100)
-        self.tap = QAudioBufferOutput(fmt, parent)
+        self.tap = _warm_up(QAudioBufferOutput(fmt, parent))
         self.player.setAudioBufferOutput(self.tap)
         self.track: Optional[Track] = None
 
