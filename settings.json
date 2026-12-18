@@ -1,0 +1,7 @@
+{
+  "camera_index": 0,
+  "sampling_interval_ms": 1000,
+  "crossfade_seconds": 4.0,
+  "theme_auto_switch": false,
+  "last_mood": "sad"
+}
