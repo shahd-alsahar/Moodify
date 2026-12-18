@@ -182,28 +182,73 @@ def test_audio_buffer_for_the_visualizer(player, tracks):
 
 def test_event_bus_and_gestures(tracks):
     states, announced = [], []
-    event_bus.playback_state_changed.connect(states.append)
-    event_bus.track_selected.connect(announced.append)
+
+    state_slot = states.append
+    track_slot = announced.append
+
+    event_bus.playback_state_changed.connect(state_slot)
+    event_bus.track_selected.connect(track_slot)
+
     player = AudioPlayer(tracks)
-    player.play()
-    assert states[-1] is PlaybackState.PLAYING and announced[-1] is tracks[0]
 
-    event_bus.track_selected.emit(tracks[2])       # Library picked a song
-    assert player.current_track is tracks[2]
+    def send(gesture):
+        event_bus.gesture_triggered.emit(
+            GestureEvent.from_gesture(gesture)
+        )
 
-    event_bus.gesture_triggered.emit(GestureEvent.from_gesture(GestureType.VICTORY))
-    assert player.current_track is tracks[3]
-    event_bus.gesture_triggered.emit(GestureEvent.from_gesture(GestureType.OPEN_PALM))
-    assert player.state is PlaybackState.PAUSED
-    event_bus.gesture_triggered.emit(GestureEvent.from_gesture(GestureType.CLOSED_FIST))
-    assert player.muted
-    player.shutdown()
-    # After shutdown, bus events are safely ignored
+    try:
+        player.play()
+
+        assert states[-1] is PlaybackState.PLAYING
+        assert announced[-1] is tracks[0]
+
+        # Library track selection
+        event_bus.track_selected.emit(tracks[2])
+        assert player.current_track is tracks[2]
+
+        # Point Right - Next Song
+        send(GestureType.SWIPE_RIGHT)
+        assert player.current_track is tracks[3]
+
+        # Point Left - Previous Song
+        send(GestureType.SWIPE_LEFT)
+        assert player.current_track is tracks[2]
+
+        # Thumbs Up - Volume +10%
+        player.set_volume(50)
+        send(GestureType.THUMBS_UP)
+        assert player.volume == 60
+
+        # Thumbs Down - Volume -10%
+        send(GestureType.THUMBS_DOWN)
+        assert player.volume == 50
+
+        # Open Palm - Pause
+        send(GestureType.OPEN_PALM)
+        assert player.state is PlaybackState.PAUSED
+
+        # Closed Fist - Play / Resume
+        send(GestureType.CLOSED_FIST)
+        assert player.state is PlaybackState.PLAYING
+
+        # Victory - Stop
+        send(GestureType.VICTORY)
+        assert player.state is PlaybackState.STOPPED
+
+    finally:
+        player.shutdown()
+        event_bus.playback_state_changed.disconnect(state_slot)
+        event_bus.track_selected.disconnect(track_slot)
+
+    # Events must be ignored after shutdown.
     prev_track = player.current_track
-    event_bus.track_selected.emit(tracks[0])
-    event_bus.gesture_triggered.emit(GestureEvent.from_gesture(GestureType.VICTORY))
-    assert player.current_track is prev_track
 
+    event_bus.track_selected.emit(tracks[0])
+    send(GestureType.SWIPE_RIGHT)
+    send(GestureType.CLOSED_FIST)
+
+    assert player.current_track is prev_track
+    assert player.state is PlaybackState.STOPPED
 
 def test_spam_transport_controls(tracks):
     player = AudioPlayer(tracks, crossfade_seconds=0.4, publish_to_bus=False)

@@ -355,22 +355,47 @@ class AudioPlayer(QObject):
         return self.crossfader.set_duration(seconds)
 
     def handle_gesture(self, event) -> None:
-        """Member 2's gestures. 'favorite' belongs to Member 5, so it is ignored here."""
+        """Handle Member 2's gesture control events."""
+
         if event is None:
             return
+
         action = event.action if isinstance(event, GestureEvent) else event
+
         try:
             action = GestureAction(action) if isinstance(action, str) else action
         except (ValueError, TypeError):
             return
-        if action is GestureAction.PLAY_PAUSE:
-            self.toggle()
+
+        if action is GestureAction.PLAY:
+            self.play()
+
+        elif action is GestureAction.PAUSE:
+            self.pause()
+
+        elif action is GestureAction.STOP:
+            self.stop()
+
         elif action is GestureAction.NEXT:
             self.next()
-        elif action is GestureAction.MUTE:
-            self.toggle_mute()
+
+        elif action is GestureAction.PREVIOUS:
+            if self.queue:
+                self.play_index((self.index - 1) % len(self.queue))
+
         elif action is GestureAction.VOLUME_UP:
             self.change_volume(VOLUME_STEP_PERCENT)
+
+        elif action is GestureAction.VOLUME_DOWN:
+            self.change_volume(-VOLUME_STEP_PERCENT)
+
+        # Legacy actions for backward compatibility.
+        elif action is GestureAction.PLAY_PAUSE:
+            self.toggle()
+
+        elif action is GestureAction.MUTE:
+            self.toggle_mute()
+
 
     def shutdown(self) -> None:
         """Call when the app closes: silence both decks and release the files."""

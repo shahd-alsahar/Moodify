@@ -45,7 +45,6 @@ from shared.models import MoodState
 PAGES: list[tuple[str, str, str]] = [
     ("home", "Home", "Home"),
     ("mood", "Mood", "AI Mood Detection"),
-    ("gesture", "Gestures", "Hand Gesture Control"),
     ("now_playing", "Now Playing", "Now Playing"),
     ("visualizer", "Visualizer", "Audio Analysis & Visualizer"),
     ("recommendations", "For You", "AI Mood Recommendations"),
