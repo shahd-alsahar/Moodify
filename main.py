@@ -128,8 +128,7 @@ def create_pages(services: Services, theme: ThemeManager) -> dict:
     titles = {key: full for key, _, full in PAGES}
     builders = {
         "home": lambda: make("ui.home_page", "HomePage", repo),
-        "mood": lambda: make("ui.mood_detection_page", "MoodDetectionPage"),
-        "gesture": lambda: make("ui.gesture_page", "GesturePage"),
+        "mood": lambda: make("ui.mood_detection_page", "MoodDetectionPage", None, repo, player),
         "now_playing": lambda: make("ui.now_playing_page", "NowPlayingPage",
                                     need("audio player", player), repo),
         "visualizer": lambda: make("ui.visualizer_page", "VisualizerPage",

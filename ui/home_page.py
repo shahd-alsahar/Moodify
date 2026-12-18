@@ -40,7 +40,6 @@ STATION_BLURBS = {
 # page key, title, description
 QUICK_DIAL = [
     ("mood", "AI Mood Detection", "Let the gramophone read your expression."),
-    ("gesture", "Hand Gestures", "Control playback without touching anything."),
     ("now_playing", "Now Playing", "Spinning vinyl, queue and crossfade."),
     ("library", "Music Library", "Browse the crates by mood."),
     ("recommendations", "AI Recommendations", "Ranked matches for how you feel."),

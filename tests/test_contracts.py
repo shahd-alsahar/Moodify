@@ -35,7 +35,21 @@ def test_mood_parse():
 
 def test_every_gesture_has_an_action():
     assert set(GESTURE_ACTION_MAP) == set(GestureType)
-    assert GestureEvent.from_gesture(GestureType.VICTORY).action.value == "next"
+
+    expected_actions = {
+        GestureType.THUMBS_UP: "volume_up",
+        GestureType.THUMBS_DOWN: "volume_down",
+        GestureType.SWIPE_RIGHT: "next",
+        GestureType.SWIPE_LEFT: "previous",
+        GestureType.VICTORY: "stop",
+        GestureType.OPEN_PALM: "pause",
+        GestureType.CLOSED_FIST: "play",
+        GestureType.POINT_UP: "volume_up",
+    }
+
+    for gesture, expected in expected_actions.items():
+        event = GestureEvent.from_gesture(gesture)
+        assert event.action.value == expected
 
 
 def test_mood_stream_publishes_to_bus():
