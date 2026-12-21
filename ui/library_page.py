@@ -304,14 +304,14 @@ class LibraryPage(QWidget):
         before = {t.id for t in self.repo.list_tracks()}
         errors = []
         added = 0
-        existing = 0
+        existing = []
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             for path in paths:
                 try:
                     track = import_track(self.repo, Path(path), analyzer=self.analyzer)
                     if track.id in before:
-                        existing += 1
+                        existing.append(f"{Path(path).name} → {track.title} ({track.file_path})")
                     else:
                         added += 1
                         before.add(track.id)
@@ -320,7 +320,9 @@ class LibraryPage(QWidget):
         finally:
             QApplication.restoreOverrideCursor()
             self.refresh()
-        message = f"Added: {added}\nAlready in library: {existing}"
+        message = f"Added: {added}\nAlready in library: {len(existing)}"
+        if existing:
+            message += "\n" + "\n".join(existing)
         if errors:
             QMessageBox.warning(self, "Import results", message + "\nFailed:\n" + "\n".join(errors))
         else:

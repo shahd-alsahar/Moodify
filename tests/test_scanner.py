@@ -39,3 +39,14 @@ def test_analyzer_adds_features_later(tmp_path):
     song = db.list_tracks()[0]
     assert song.features.bpm == 100
     assert song.mood is MoodState.CALM
+
+
+def test_copies_are_not_added_or_brought_back(tmp_path):
+    make_song(tmp_path / "happy")
+    original = tmp_path / "happy" / "My Song.wav"
+    (tmp_path / "happy" / "copy.wav").write_bytes(original.read_bytes())
+    db = DatabaseManager(":memory:")
+    assert scan_library(db, tmp_path) == 1
+    assert db.delete_track(db.list_tracks()[0].id)
+    assert scan_library(db, tmp_path) == 0
+    assert db.list_tracks() == []

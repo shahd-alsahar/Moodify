@@ -113,6 +113,9 @@ class DatabaseManager:
     def is_excluded(self, file_path: str) -> bool:
         return self.conn.execute("SELECT 1 FROM excluded_tracks WHERE file_path = ?", (file_path,)).fetchone() is not None
 
+    def list_excluded(self) -> list[str]:
+        return [row[0] for row in self.conn.execute("SELECT file_path FROM excluded_tracks")]
+
     def delete_track(self, track_id: int) -> bool:
         """Remove library entry, retaining the original audio file."""
         with self.conn:

@@ -157,6 +157,13 @@ def scan_library(db: DatabaseManager, music_dir: Path = MUSIC_DIR, analyzer=None
     """
     known = {t.file_path for t in db.list_tracks()}
     added = 0
+    digests = None                  # contents already added or removed; built only if needed
+
+    def stored_digests() -> set[str]:
+        excluded = getattr(db, "list_excluded", list)()
+        files = [BASE_DIR / name for name in [*known, *excluded]]
+        return {_digest(f) for f in files if f.is_file()}
+
     for path in sorted(Path(music_dir).rglob("*")):
         if not path.is_file() or path.suffix.lower() not in SUPPORTED_AUDIO_EXTENSIONS:
             continue
@@ -166,6 +173,12 @@ def scan_library(db: DatabaseManager, music_dir: Path = MUSIC_DIR, analyzer=None
                 continue
             is_new = track.file_path not in known
             if is_new:
+                if digests is None:
+                    digests = stored_digests()
+                digest = _digest(path)
+                if digest in digests:       # same audio under another name or folder
+                    continue
+                digests.add(digest)
                 track.album_art_path = save_cover(path)
             track_saved = db.add_track(track)
             added += is_new
