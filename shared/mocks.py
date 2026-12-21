@@ -230,7 +230,8 @@ class MockTrackRepository:
     """In-memory TrackRepository seeded with 12 sample tracks across 4 moods."""
 
     def __init__(self, tracks: Optional[list[Track]] = None) -> None:
-        self._tracks: dict[int, Track] = {t.id: t for t in (tracks or build_sample_tracks())}
+        self._tracks: dict[int, Track] = {t.id: t for t in (build_sample_tracks() if tracks is None else tracks)}
+        self._excluded: set[str] = set()
         self._playlists: dict[int, Playlist] = {}
         self._next_track_id = max(self._tracks, default=0) + 1
         self._next_playlist_id = 1
@@ -242,7 +243,8 @@ class MockTrackRepository:
         p = self.create_playlist("Workout Spin", "Maximum tempo")
         for tid in ids[6:9]:
             self.add_to_playlist(p.id, tid)
-        self.set_favorite(ids[3], True)
+        if len(ids) > 3:
+            self.set_favorite(ids[3], True)
 
     # -- tracks ------------------------------------------------------------- #
     def list_tracks(self, mood: Optional[MoodState] = None) -> list[Track]:
@@ -259,11 +261,31 @@ class MockTrackRepository:
         ]
 
     def add_track(self, track: Track) -> Track:
-        if track.id in self._tracks or track.id <= 0:
+        for existing in self._tracks.values():
+            if existing.file_path == track.file_path:
+                return existing
+        if track.id in self._tracks or track.id <= 0 or track.file_path in self._excluded:
             track.id = self._next_track_id
         self._tracks[track.id] = track
         self._next_track_id = max(self._next_track_id, track.id + 1)
         return track
+
+    def is_excluded(self, file_path: str) -> bool:
+        return file_path in self._excluded
+
+    def delete_track(self, track_id: int) -> bool:
+        track = self._tracks.pop(track_id, None)
+        if track is None:
+            return False
+        self._excluded.add(track.file_path)
+        for playlist in self._playlists.values():
+            playlist.track_ids[:] = [tid for tid in playlist.track_ids if tid != track_id]
+        return True
+
+    def restore_track(self, track: Track) -> Track:
+        saved = self.add_track(track)
+        self._excluded.discard(saved.file_path)
+        return saved
 
     def update_features(self, track_id: int, features: AudioFeatures) -> None:
         t = self._tracks[track_id]

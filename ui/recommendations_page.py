@@ -345,7 +345,7 @@ class RecommendationsPage(QWidget):
             return
         # Keep the displayed order, re-check files before computing start_index.
         # Refresh may later reorder cards but never interrupts the active queue.
-        tracks = [r.track for r in self.results if is_playable(r.track)]
+        tracks = [t for r in self.results if (t := self.repo.get_track(r.track.id)) is not None and is_playable(t)]
         if not tracks:
             self.refresh(force=True)
             self.status.setText("No playable files in this recommendation list.")

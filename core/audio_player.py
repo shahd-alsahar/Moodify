@@ -234,6 +234,45 @@ class AudioPlayer(QObject):
         self._errors_in_a_row = 0
         self._go_to(idx, fade=fade, play=autoplay)
 
+    def remove_track(self, track_id: int) -> bool:
+        """Remove every occurrence without restarting an unrelated current song."""
+        current = self.current_track
+        old_queue = self._queue
+        remaining = [t for t in old_queue if t.id != track_id]
+        self._original = [t for t in self._original if t.id != track_id]
+        affected = [d for d in self._decks if d.track is not None and d.track.id == track_id]
+        if len(remaining) == len(old_queue) and not affected:
+            return False
+        removing_current = current is not None and current.id == track_id
+        was_playing = self._state is PlaybackState.PLAYING
+        if removing_current:
+            # Stop before clearing sources so Qt callbacks cannot auto-advance.
+            self._set_state(PlaybackState.STOPPED)
+            self.crossfader.finish()
+            self._pending_seek = None
+        elif affected and self.crossfader.is_active():
+            self.crossfader.finish()
+        for deck in affected:
+            self._halt(deck)
+            deck.track = None
+            deck.player.setSource(QUrl())
+        if removing_current:
+            if not remaining:
+                self.set_queue([])
+                return True
+            next_index = sum(t.id != track_id for t in old_queue[:self._index])
+            self._queue = remaining
+            self._errors_in_a_row = 0
+            # At the end, select the first remaining song, but respect repeat off.
+            advance = next_index < len(remaining) or self._repeat == "all"
+            self._go_to(next_index % len(remaining), fade=False,
+                        play=was_playing and advance)
+        else:
+            self._queue = remaining
+            self._index = next((i for i, t in enumerate(remaining) if t is current), -1)
+        self.queue_changed.emit(self.queue)
+        return True
+
     def play(self) -> None:
         if not self._queue or self.current_track is None:
             self.error_occurred.emit("The queue is empty")
@@ -495,10 +534,11 @@ class AudioPlayer(QObject):
         self.error_occurred.emit(message)
         self._errors_in_a_row += 1
         if self._state is PlaybackState.PLAYING and self._errors_in_a_row < len(self._queue):
-            nxt = (self._index + 1) % len(self._queue)
-            QTimer.singleShot(0, lambda n=nxt: (
-                self._state is PlaybackState.PLAYING and 0 <= n < len(self._queue)
-                and self._go_to(n, fade=False, play=True)))
+            failed = self.current_track
+            QTimer.singleShot(0, lambda: (
+                self._state is PlaybackState.PLAYING and self._failing
+                and self.current_track is failed and bool(self._queue)
+                and self._go_to((self._index + 1) % len(self._queue), fade=False, play=True)))
         else:
             self.stop()
 
@@ -546,7 +586,9 @@ class AudioPlayer(QObject):
             return
         if status == QMediaPlayer.MediaStatus.BufferedMedia and self._pending_seek is not None:
             ms, self._pending_seek = self._pending_seek, None
-            QTimer.singleShot(0, lambda: deck is self._deck and deck.player.setPosition(ms))
+            track = deck.track
+            QTimer.singleShot(0, lambda: deck is self._deck and deck.track is track
+                              and track is not None and deck.player.setPosition(ms))
         if status != QMediaPlayer.MediaStatus.EndOfMedia:
             return
         if self._state is not PlaybackState.PLAYING:
