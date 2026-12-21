@@ -32,6 +32,9 @@ CREATE TABLE IF NOT EXISTS tracks (
     is_favorite    INTEGER NOT NULL DEFAULT 0,
     play_count     INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS excluded_tracks (
+    file_path TEXT PRIMARY KEY
+);
 CREATE TABLE IF NOT EXISTS playlists (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT NOT NULL,
@@ -106,6 +109,24 @@ class DatabaseManager:
              track.album_art_path, int(track.is_favorite), track.play_count),
         )
         return self._query("SELECT * FROM tracks WHERE file_path = ?", (track.file_path,))[0]
+
+    def is_excluded(self, file_path: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM excluded_tracks WHERE file_path = ?", (file_path,)).fetchone() is not None
+
+    def delete_track(self, track_id: int) -> bool:
+        """Remove library entry, retaining the original audio file."""
+        with self.conn:
+            row = self.conn.execute("SELECT file_path FROM tracks WHERE id = ?", (track_id,)).fetchone()
+            if row is None:
+                return False
+            self.conn.execute("INSERT OR IGNORE INTO excluded_tracks VALUES (?)", (row[0],))
+            self.conn.execute("DELETE FROM tracks WHERE id = ?", (track_id,))
+        return True
+
+    def restore_track(self, track: Track) -> Track:
+        saved = self.add_track(track)
+        self._write("DELETE FROM excluded_tracks WHERE file_path = ?", (track.file_path,))
+        return saved
 
     def update_features(self, track_id: int, features: AudioFeatures) -> None:
         self._write("UPDATE tracks SET features = ?, mood = ? WHERE id = ?",

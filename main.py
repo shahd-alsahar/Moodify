@@ -32,7 +32,7 @@ from PySide6.QtWidgets import QApplication
 from config import ASSETS_DIR, load_settings
 from ai.recommender import rank_tracks
 from shared.event_bus import event_bus
-from shared.models import MoodReading, MoodState
+from shared.models import MoodReading, MoodState, PlaybackState
 from core.theme_manager import ThemeManager
 from core.listening_history import ListeningHistoryTracker
 from shared.mocks import (
@@ -126,8 +126,8 @@ def create_pages(services: Services, theme: ThemeManager) -> dict:
             raise RuntimeError(f"{name} is not available")
         return value
 
-    def make(module: str, cls: str, *args):
-        return getattr(importlib.import_module(module), cls)(*args)
+    def make(module: str, cls: str, *args, **kwargs):
+        return getattr(importlib.import_module(module), cls)(*args, **kwargs)
 
     titles = {key: full for key, _, full in PAGES}
     builders = {
@@ -139,8 +139,9 @@ def create_pages(services: Services, theme: ThemeManager) -> dict:
                                    need("audio player", player), analyzer),
         "recommendations": lambda: make("ui.recommendations_page", "RecommendationsPage",
                                         None, repo, player, theme),
-        "library": lambda: make("ui.library_page", "LibraryPage", need("library", repo)),
-        "playlists": lambda: make("ui.playlists_page", "PlaylistsPage", need("library", repo)),
+        "library": lambda: make("ui.library_page", "LibraryPage", need("library", repo),
+                                player=player, analyzer=analyzer),
+        "playlists": lambda: make("ui.playlists_page", "PlaylistsPage", need("library", repo), player=player),
         "themes": lambda: make("ui.themes_page", "ThemesPage", theme),
         "settings": lambda: make("ui.settings_page", "SettingsPage"),
     }
@@ -198,6 +199,19 @@ def wire(window: MainWindow, pages: dict, services: Services, theme: ThemeManage
 
     if player is not None:
         player.error_occurred.connect(window.show_message)
+
+        def follow_playing_track(*_):
+            # Theme only: never publish a mood reading or replace the queue.
+            if not theme.auto_switch or player.state != PlaybackState.PLAYING:
+                return
+            track = player.current_track
+            mood = getattr(track, "mood", None)
+            if isinstance(mood, MoodState):
+                theme.set_mood(mood)
+
+        player.track_changed.connect(follow_playing_track)
+        player.state_changed.connect(follow_playing_track)
+        theme.auto_switch_changed.connect(follow_playing_track)
 
 
 def main(argv: Optional[list[str]] = None) -> int:

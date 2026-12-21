@@ -358,3 +358,57 @@ def test_rapid_gestures_and_shutdown_mid_fade(tracks):
     player.next()
     player.shutdown()
     assert player.state is PlaybackState.STOPPED and not player.crossfader.is_active()
+
+
+def test_remove_noncurrent_keeps_playback(player, tracks):
+    player.set_queue(tracks, start_index=1, autoplay=True)
+    changes = []
+    player.track_changed.connect(changes.append)
+    assert player.remove_track(tracks[0].id)
+    assert player.current_track is tracks[1]
+    assert player.index == 0
+    assert player.state is PlaybackState.PLAYING
+    assert changes == []
+    assert not player.remove_track(99999)
+
+
+def test_remove_shuffle_does_not_restore(player, tracks):
+    player.set_queue(tracks)
+    player.set_shuffle(True)
+    assert player.remove_track(tracks[2].id)
+    player.set_shuffle(False)
+    assert player.queue == [tracks[0], tracks[1], tracks[3]]
+
+
+def test_remove_current_and_last(player, tracks):
+    player.set_queue(tracks[:2], autoplay=True)
+    assert player.remove_track(tracks[0].id)
+    assert player.current_track is tracks[1]
+    assert player.state is PlaybackState.PLAYING
+    assert player.remove_track(tracks[1].id)
+    assert player.current_track is None
+    assert player.queue == []
+    assert player.state is PlaybackState.STOPPED
+
+
+def test_remove_paused_does_not_autoplay(player, tracks):
+    player.set_queue(tracks, autoplay=True)
+    player.pause()
+    assert player.remove_track(tracks[0].id)
+    assert player.current_track is tracks[1]
+    assert player.state is PlaybackState.STOPPED
+
+
+def test_remove_fading_out_track(tracks):
+    p = AudioPlayer(crossfade_seconds=1, publish_to_bus=False)
+    try:
+        p.set_queue(tracks, autoplay=True)
+        p.next()
+        assert p.crossfader.is_active()
+        assert p.remove_track(tracks[0].id)
+        assert not p.crossfader.is_active()
+        assert p.current_track is tracks[1]
+        assert p.state is PlaybackState.PLAYING
+        assert all(d.track is None or d.track.id != tracks[0].id for d in p._decks)
+    finally:
+        p.shutdown()
