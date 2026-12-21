@@ -30,9 +30,11 @@ from PySide6.QtWidgets import (
 
 from config import QSS_TOKENS_PATH
 from shared.event_bus import event_bus
+from core.theme_manager import THEMES
 from shared.models import MoodState, PlaybackState
+from ui.audio_feature_widgets import AudioFeatureReadout
 from ui.visualizer_page import (
-    OLIVE, PAGE_QSS, LiveBars, card, card_header, cover, label, load_fonts,
+    OLIVE, PAGE_QSS, current_palette, themed_qss, refresh_icons, LiveBars, card, card_header, cover, label, load_fonts,
     page_header, pill_button, stat_tile, time_text, wrap_scroll,
 )
 
@@ -131,14 +133,15 @@ class VinylWidget(QWidget):
             self.update()
 
     def paintEvent(self, event) -> None:
+        palette = current_palette()
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         side = min(self.width(), self.height())
         p.translate((self.width() - side) / 2, (self.height() - side) / 2)
         p.scale(side / 320, side / 320)                     # draw on Figma's 320 x 320 canvas
 
-        p.setPen(QPen(QColor("#C3C8BE"), 1.0))
-        p.setBrush(QColor("#F0EEE4"))
+        p.setPen(QPen(QColor(palette.border), 1.0))
+        p.setBrush(QColor(palette.surface_alt))
         p.drawRoundedRect(QRectF(0.5, 0.5, 319, 319), 20, 20)
 
         center = QPointF(160, 160)
@@ -157,17 +160,17 @@ class VinylWidget(QWidget):
             p.drawEllipse(QPointF(0, 0), r, r)
         p.setPen(QPen(QColor(255, 255, 255, 14), 1.0))      # subtle sheen to show spinning
         p.drawLine(QPointF(0, -52), QPointF(0, -112))
-        p.setPen(QPen(BRASS, 2.0))                          # brass label ring (96 px)
+        p.setPen(QPen(QColor(palette.secondary), 2.0))                          # brass label ring (96 px)
         p.setBrush(QColor("#1D1B18"))
         p.drawEllipse(QPointF(0, 0), 47, 47)
-        p.setPen(QPen(QColor("#8A5A19"), 1.0))
-        p.setBrush(CREAM)
+        p.setPen(QPen(QColor(palette.accent), 1.0))
+        p.setBrush(QColor(palette.surface))
         p.drawEllipse(QPointF(0, 0), 6, 6)                  # spindle (12 px)
         p.restore()
 
         pivot = QPointF(287.2, 31.2)                        # Figma tonearm geometry
-        p.setPen(QPen(QColor("#8A5A19"), 1.6))
-        p.setBrush(BRASS)
+        p.setPen(QPen(QColor(palette.accent), 1.6))
+        p.setBrush(QColor(palette.secondary))
         p.drawEllipse(pivot, 11.2, 11.2)
         p.setPen(Qt.NoPen)
         p.setBrush(INK)
@@ -178,10 +181,10 @@ class VinylWidget(QWidget):
         arm = QPainterPath(QPointF(0, 0))
         arm.lineTo(QPointF(-4.8, 96.8))
         arm.lineTo(QPointF(-24.0, 128.8))
-        p.setPen(QPen(QColor("#8A5A19"), 4.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+        p.setPen(QPen(QColor(palette.accent), 4.0, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
         p.setBrush(Qt.NoBrush)
         p.drawPath(arm)
-        p.setPen(QPen(BRASS, 1.2))
+        p.setPen(QPen(QColor(palette.secondary), 1.2))
         p.setBrush(INK)
         p.save()
         p.translate(-26.4, 134.0)
@@ -202,7 +205,7 @@ class NowPlayingPage(QWidget):
         self.repo = repo                         # any TrackRepository (for Save Playlist)
         self._dragging = False
         self.setMinimumSize(780, 560)
-        self.setStyleSheet(PAGE_QSS + SEEK_QSS)
+        self.setStyleSheet(themed_qss(current_palette()) + SEEK_QSS.replace(OLIVE, current_palette().accent).replace("#E4E3D9", current_palette().border))
 
         _, page = wrap_scroll(self)
         rescan = pill_button("Re-Scan Mood", "mdi6.emoticon-happy-outline")
@@ -243,6 +246,18 @@ class NowPlayingPage(QWidget):
         self._show_state(player.state)
         self._show_shuffle(player.shuffle)
         self._show_repeat(player.repeat)
+        event_bus.theme_changed.connect(self.apply_theme)
+        self.apply_theme(current_palette().mood)
+
+    def apply_theme(self, mood):
+        p = THEMES[mood]
+        self.setStyleSheet(themed_qss(p) + SEEK_QSS.replace(OLIVE, p.accent).replace("#E4E3D9", p.border))
+        self.bars.apply_palette(p)
+        self.vinyl.update()
+        refresh_icons(self, p)
+        self.play_btn.setIcon(qta.icon("ph.pause" if self.player.state is PlaybackState.PLAYING else "mdi6.play-outline", color=p.on_accent))
+        self._show_shuffle(self.player.shuffle)
+        self._show_repeat(self.player.repeat)
 
     def closeEvent(self, event) -> None:
         self.vinyl._timer.stop()
@@ -269,13 +284,9 @@ class NowPlayingPage(QWidget):
         analysis, box = card()
         box.setSpacing(16)
         box.addLayout(card_header("Audio Analysis", "Librosa Feature Extraction"))
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        self.tiles = {}
-        for i, name in enumerate(("Tempo", "Valence", "Energy", "Crossfade")):
-            frame, self.tiles[name] = stat_tile(name, "accent" if name == "Crossfade" else "value")
-            grid.addWidget(frame, i // 2, i % 2)
-        box.addLayout(grid)
+        self.feature_readout = AudioFeatureReadout(compact=True)
+        self.tiles = self.feature_readout.tiles  # preserve existing UI/test API
+        box.addWidget(self.feature_readout)
         column.addWidget(analysis)
         column.addStretch()
         self._show_mood(MoodState.CALM)
@@ -382,7 +393,7 @@ class NowPlayingPage(QWidget):
 
         line = QFrame()
         line.setFixedHeight(1)
-        line.setStyleSheet("background: #C3C8BE;")
+        line.setProperty("divider", True)
         box.addWidget(line)
         footer = QHBoxLayout()
         browse = QPushButton("Browse Full Crate")
@@ -406,7 +417,9 @@ class NowPlayingPage(QWidget):
         button.setCheckable(checkable)
         button.setCursor(Qt.PointingHandCursor)
         px = 22 if size == "big" else (18 if size == "md" else 15)
-        color = "#FFFFFF" if size == "big" else ("#1B1C16" if size == "md" else "#434841")
+        button.setProperty("themeIcon", icon)
+        p = current_palette()
+        color = p.on_accent if size == "big" else p.ink
         button.setIcon(qta.icon(icon, color=color))
         button.setIconSize(QSize(px, px))
         button.clicked.connect(lambda *_: slot())
@@ -422,15 +435,23 @@ class NowPlayingPage(QWidget):
         self.mood_text.setText(f"Dynamic UI theme tuned to {THEME_TEXT[mood]} "
                                "based on your facial expression.")
 
+    def _refresh_feature_readout(self, track) -> None:
+        self.feature_readout.set_features(
+            track.features if track else None,
+            crossfade_seconds=self.player.crossfader.duration_ms / 1000,
+        )
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        # Pick up reanalysis of the same Track in Visualizer and settings changes.
+        self._refresh_feature_readout(self.player.current_track)
+
     def _show_track(self, track) -> None:
         self.bars.reset()
-        seconds = self.player.crossfader.duration_ms / 1000
-        self.tiles["Crossfade"].setText(f"{seconds:.1f}s" if seconds else "Off")
+        self._refresh_feature_readout(track)
         if track is None:
             self.title.setText("No Track Loaded")
             self.subtitle.setText("Select a track from the library")
-            for name in ("Tempo", "Valence", "Energy"):
-                self.tiles[name].setText("—")
             self.elapsed.setText("00:00")
             self.total.setText("00:00")
             self.seek.setRange(0, 0)
@@ -439,10 +460,6 @@ class NowPlayingPage(QWidget):
             return
         self.title.setText(track.title)
         self.subtitle.setText(f"{track.artist} · {track.album}" if track.album else track.artist)
-        f = track.features
-        self.tiles["Tempo"].setText(f"{f.bpm:.0f} BPM" if f else "—")
-        self.tiles["Valence"].setText(f"{f.valence:.2f}" if f else "—")
-        self.tiles["Energy"].setText(f"{f.rms_energy:.2f}" if f else "—")
         if track.mood:
             self._show_mood(track.mood)
         self._fill_queue()
@@ -507,7 +524,7 @@ class NowPlayingPage(QWidget):
             self.vinyl.progress = 0.0
             self.bars.reset()
         icon = "ph.pause" if playing else "mdi6.play-outline"
-        self.play_btn.setIcon(qta.icon(icon, color="#FFFFFF"))
+        self.play_btn.setIcon(qta.icon(icon, color=current_palette().on_accent))
 
     def _show_position(self, seconds: float) -> None:
         if not self._dragging:
@@ -522,14 +539,16 @@ class NowPlayingPage(QWidget):
 
     def _show_shuffle(self, enabled: bool) -> None:
         self.shuffle_btn.setChecked(enabled)
-        color = "#264227" if enabled else "#434841"
+        p = current_palette()
+        color = p.accent if enabled else p.muted
         self.shuffle_btn.setIcon(qta.icon("mdi6.shuffle-variant", color=color))
 
     def _show_repeat(self, mode: str) -> None:
         self.repeat_btn.setChecked(mode != "off")
         self.repeat_btn.setToolTip(f"Repeat: {mode}")
         icon = "mdi6.repeat-once" if mode == "one" else "mdi6.repeat"
-        color = "#D4742C" if mode == "one" else ("#264227" if mode == "all" else "#434841")
+        p = current_palette()
+        color = p.secondary if mode == "one" else (p.accent if mode == "all" else p.muted)
         self.repeat_btn.setIcon(qta.icon(icon, color=color))
 
     def _seek_released(self) -> None:

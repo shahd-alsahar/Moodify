@@ -10,9 +10,10 @@
 
     +--------------------------------------------------------------------+
     | Moodify   |||||'|||||'|||||'||||| (needle) |||||   [CAM · CALM 94%]|
-    | Home  Mood  Gestures  Now Playing  Visualizer  For You  Library ... |
+    | Home  Mood  Now Playing  Visualizer  For You  Library ...          |
     +--------------------------------------------------------------------+
     |                       current page                                  |
+    |                     global music player                             |
 
 * The tuner needle slides to the active page (each page is a "station").
   Click the dial to jump to a station.
@@ -40,6 +41,7 @@ from config import QSS_TOKENS_PATH
 from core.theme_manager import THEMES, Palette
 from shared.event_bus import event_bus
 from shared.models import MoodState
+from ui.mini_player import GlobalMiniPlayer
 
 # key, nav title, window title  (the order is the order of the tuner stations)
 PAGES: list[tuple[str, str, str]] = [
@@ -206,7 +208,7 @@ class TunerBar(QWidget):
 class MainWindow(QMainWindow):
     page_changed = Signal(str)          # key of the page now visible
 
-    def __init__(self, theme_manager=None, parent=None) -> None:
+    def __init__(self, theme_manager=None, parent=None, *, player=None) -> None:
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.setWindowTitle("Moodify")
@@ -229,6 +231,11 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         self.stack.setObjectName("PageStack")
         outer.addWidget(self.stack, 1)
+
+        # One shared transport footer, outside the stack of navigable pages.
+        # The player is supplied by main.py; this window never creates another.
+        self.global_mini_player = GlobalMiniPlayer(player, theme_manager, root)
+        outer.addWidget(self.global_mini_player, 0)
 
         for number, (key, *_rest) in enumerate(PAGES, start=1):          # Ctrl+1 ... Ctrl+0
             if number <= 10:
@@ -344,6 +351,7 @@ class MainWindow(QMainWindow):
             self.tuner.set_palette(THEMES[mood])
 
     def closeEvent(self, event) -> None:
+        self.global_mini_player.close()
         for signal, slot in ((event_bus.mood_detected, self._on_mood_detected),
                              (event_bus.theme_changed, self._on_theme_changed)):
             try:

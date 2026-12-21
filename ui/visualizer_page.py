@@ -34,6 +34,10 @@ from PySide6.QtWidgets import (
 
 from config import ASSETS_DIR, QSS_TOKENS_PATH
 from core.crossfade import crossfade_gains
+from core.theme_manager import THEMES, rgba
+from shared.models import MoodState
+from shared.event_bus import event_bus
+from ui.audio_feature_widgets import AudioFeatureReadout
 
 pg.setConfigOptions(antialias=True)
 
@@ -237,6 +241,43 @@ QPushButton[link="true"]:pressed {{ color: #1C321D; }}
 """
 
 
+def current_palette():
+    app = QApplication.instance()
+    try:
+        return THEMES[MoodState.from_str(str(app.property("mood")))] if app else THEMES[MoodState.CALM]
+    except (ValueError, KeyError):
+        return THEMES[MoodState.CALM]
+
+
+def themed_qss(p):
+    mapping = {
+        "#264227": p.accent, "#315433": p.accent_hover, "#1C321D": p.accent_pressed,
+        "#1B1C16": p.ink, "#434841": p.muted, "#974800": p.accent,
+        "#F6F4EA": p.surface, "#F0EEE4": p.surface_alt, "#C3C8BE": p.border,
+        "#EAE8DE": p.surface_alt, "#E4E2D8": p.surface_alt, "#E1DFD4": p.surface_alt,
+        "#AEB4A9": p.accent, "#D7D5C9": p.border, "#F2F0E7": p.surface,
+        "#9BA097": p.muted, "#D9DDD5": p.border, "#9AA89B": p.border,
+        "#E6E4D9": p.surface_alt, "#DAD8CC": p.border, "#E2E5D8": p.surface_alt,
+        "#F4F2EA": p.surface, "#DCDBD2": p.border, "#FFFFFF": p.on_accent,
+        "rgba(38, 66, 39, 0.10)": rgba(p.accent, 26),
+        "rgba(38, 66, 39, 0.20)": rgba(p.accent, 51),
+        "rgba(38, 66, 39, 0.08)": rgba(p.accent, 20),
+    }
+    import re
+    return re.sub("|".join(re.escape(k) for k in mapping), lambda m: mapping[m.group()], PAGE_QSS)
+
+
+def refresh_icons(page, p):
+    for button in page.findChildren(QPushButton):
+        name = button.property("themeIcon")
+        if name:
+            color = p.on_accent if button.property("variant") == "primary" or button.property("round") == "big" else p.ink
+            button.setIcon(qta.icon(name, color=color))
+    for art in page.findChildren(QLabel, "Cover"):
+        if art.property("placeholder"):
+            art.setPixmap(qta.icon("mdi6.disc", color=p.muted).pixmap(art.width() // 2))
+
+
 # --------------------------------------------------------------------------- #
 # Small building blocks (also used by now_playing_page.py)
 # --------------------------------------------------------------------------- #
@@ -325,7 +366,9 @@ def pill_button(text: str, icon: str = "", primary: bool = False, small: bool = 
     button.setFixedHeight(28 if small else 36)
     button.setCursor(Qt.PointingHandCursor)
     if icon:
-        button.setIcon(qta.icon(icon, color="#FFFFFF" if primary else INK))
+        button.setProperty("themeIcon", icon)
+        p = current_palette()
+        button.setIcon(qta.icon(icon, color=p.on_accent if primary else p.ink))
         button.setIconSize(QSize(15, 15))
     return button
 
@@ -365,8 +408,8 @@ def cover(track, size: int = 40, radius: int = 6) -> QLabel:
         painter.end()
         art.setPixmap(rounded)
     else:
-        art.setStyleSheet(f"background: #E4E2D8; border-radius: {radius}px;")
-        art.setPixmap(qta.icon("mdi6.disc", color="#B8B5AA").pixmap(size // 2))
+        art.setProperty("placeholder", True)
+        art.setPixmap(qta.icon("mdi6.disc", color=current_palette().muted).pixmap(size // 2))
     return art
 
 
@@ -482,6 +525,8 @@ class LiveBars(pg.PlotWidget):
                  parent=None) -> None:
         super().__init__(parent, background=INNER_BG)
         self.mode, self.count = mode, bars
+        self._palette = current_palette()
+        self._bar_px = bar_px
         self.target = np.zeros(bars)
         self.shown = np.zeros(bars)
         self.last_feed = 0.0
@@ -498,9 +543,21 @@ class LiveBars(pg.PlotWidget):
         self.spectrum = RoundedBarsItem(np.arange(bars), width=0.72)
         self.addItem(self.spectrum)
         self.set_mode(mode)
+        self.apply_palette(self._palette)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._animate)
         self._timer.start(33)                       # 30 frames per second
+
+    def apply_palette(self, p):
+        self._palette = p
+        self.setBackground(p.surface_alt)
+        for key, line in self.lines.items():
+            line.setPen(pg.mkPen(self._colors()[key], width=self._bar_px, cap=Qt.RoundCap))
+        self._animate()
+
+    def _colors(self):
+        p = self._palette
+        return {OLIVE: p.accent, TANGERINE: p.secondary, BRASS: p.accent_hover, QUIET: p.border}
 
     def set_mode(self, mode: str) -> None:
         self.mode = mode
@@ -540,7 +597,7 @@ class LiveBars(pg.PlotWidget):
         self.shown = np.where(rising, self.shown + (self.target - self.shown) * 0.6, self.shown * 0.88)
         if self.mode == "spectrum":
             heights = np.maximum(self.shown, 0.03)
-            self.spectrum.set_data(heights, bar_colors(heights, quiet_gray=False))
+            self.spectrum.set_data(heights, [self._colors()[c] for c in bar_colors(heights, quiet_gray=False)])
             return
         heights = np.maximum(self.shown, 0.14)
         colors = [QUIET] * self.count if self.shown.max() < 0.05 else bar_colors(heights, quiet_gray=True)
@@ -566,15 +623,23 @@ class CrossfadeCurve(pg.PlotWidget):
         self.getPlotItem().setContentsMargins(0, 0, 0, 0)
         t = np.linspace(0, 1, 120)
         old, new = np.array([crossfade_gains(x) for x in t]).T
-        self.plot(t, old, pen=pg.mkPen(OLIVE, width=3, cap=Qt.RoundCap))
+        self.old_line = self.plot(t, old, pen=pg.mkPen(OLIVE, width=3, cap=Qt.RoundCap))
         dash = pg.mkPen(TANGERINE, width=3)
         dash.setDashPattern([3, 2.5])
-        self.plot(t, new, pen=dash)
+        self.new_line = self.plot(t, new, pen=dash)
         self.marker = pg.InfiniteLine(angle=90, pen=pg.mkPen(BRASS, width=2))
         self.marker.hide()
         self.addItem(self.marker)
         self.setXRange(-0.20, 1.20, padding=0)
         self.setYRange(-0.18, 1.18, padding=0)
+
+    def apply_palette(self, p):
+        self.setBackground(p.surface_alt)
+        self.old_line.setPen(pg.mkPen(p.accent, width=3, cap=Qt.RoundCap))
+        dash = pg.mkPen(p.secondary, width=3)
+        dash.setDashPattern([3, 2.5])
+        self.new_line.setPen(dash)
+        self.marker.setPen(pg.mkPen(p.accent_hover, width=2))
 
     def show_progress(self, t: float) -> None:
         self.marker.setVisible(0.0 < t < 1.0)
@@ -602,7 +667,7 @@ class VisualizerPage(QWidget):
         self.analyzer = analyzer                  # any AudioAnalyzer (Member 4) or None
         self.rate = 44100
         self.setMinimumSize(780, 560)
-        self.setStyleSheet(PAGE_QSS)
+        self.setStyleSheet(themed_qss(current_palette()))
 
         _, page = wrap_scroll(self)
         back = pill_button("Now Playing", "mdi6.arrow-left")
@@ -654,14 +719,9 @@ class VisualizerPage(QWidget):
         box.setSpacing(16)
         box.addLayout(card_header("Librosa Feature Extraction",
                                   "Acoustic fingerprint used for mood classification"))
-        grid = QGridLayout()
-        grid.setSpacing(8)
-        self.tiles = {}
-        for i, (name, _) in enumerate(FEATURES):
-            role = "value-olive" if name == "Acousticness" else "value"
-            frame, self.tiles[name] = stat_tile(name, role)
-            grid.addWidget(frame, i // 3, i % 3)
-        box.addLayout(grid)
+        self.feature_readout = AudioFeatureReadout()
+        self.tiles = self.feature_readout.tiles  # preserve existing UI/test API
+        box.addWidget(self.feature_readout)
         bottom.addWidget(feats, 1, Qt.AlignTop)
 
         fade, box = card()
@@ -693,6 +753,16 @@ class VisualizerPage(QWidget):
         player.queue_changed.connect(lambda _: self._show_transition())
         player.crossfade_progress.connect(self.curve.show_progress)
         self._show_track(player.current_track)
+        event_bus.theme_changed.connect(self.apply_theme)
+        self.apply_theme(current_palette().mood)
+
+    def apply_theme(self, mood):
+        p = THEMES[mood]
+        self.setStyleSheet(themed_qss(p))
+        self.waveform.apply_palette(p)
+        self.spectrum.apply_palette(p)
+        self.curve.apply_palette(p)
+        refresh_icons(self, p)
 
     def closeEvent(self, event) -> None:
         self.waveform._timer.stop()
@@ -748,8 +818,7 @@ class VisualizerPage(QWidget):
             self.transition.setText("Queue is empty")
 
     def _show_features(self, features) -> None:
-        for name, fmt in FEATURES:
-            self.tiles[name].setText(fmt(features) if features else "—")
+        self.feature_readout.set_features(features)
 
     def reanalyze(self) -> None:
         """Run Member 4's analyzer on the current file and refresh the tiles."""

@@ -30,7 +30,11 @@ from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
 from config import ASSETS_DIR, load_settings
+from ai.recommender import rank_tracks
+from shared.event_bus import event_bus
+from shared.models import MoodReading, MoodState
 from core.theme_manager import ThemeManager
+from core.listening_history import ListeningHistoryTracker
 from shared.mocks import (
     AudioAnalyzer, EmotionStream, MockAudioAnalyzer, MockEmotionStream, MockTrackRepository,
 )
@@ -133,7 +137,8 @@ def create_pages(services: Services, theme: ThemeManager) -> dict:
                                     need("audio player", player), repo),
         "visualizer": lambda: make("ui.visualizer_page", "VisualizerPage",
                                    need("audio player", player), analyzer),
-        "recommendations": lambda: make("ui.recommendations_page", "RecommendationsPage"),
+        "recommendations": lambda: make("ui.recommendations_page", "RecommendationsPage",
+                                        None, repo, player, theme),
         "library": lambda: make("ui.library_page", "LibraryPage", need("library", repo)),
         "playlists": lambda: make("ui.playlists_page", "PlaylistsPage", need("library", repo)),
         "themes": lambda: make("ui.themes_page", "ThemesPage", theme),
@@ -152,17 +157,26 @@ def wire(window: MainWindow, pages: dict, services: Services, theme: ThemeManage
             signal.connect(slot)
 
     def tune_station(mood) -> None:
-        """Home station clicked: theme + queue every song of that mood + open Now Playing."""
+        """Home station: rank and play the selected mood without navigating away."""
         theme.set_mood(mood)
+        event_bus.mood_detected.emit(MoodReading(
+            mood=mood, confidence=1.0,
+            scores={state: float(state == mood) for state in MoodState},
+            source="manual",
+        ))
         if repo is None or player is None:
+            window.show_message("Music library or audio player is unavailable.")
             return
-        tracks = repo.list_tracks(mood)
+        candidates = repo.list_tracks(mood)
+        is_playable = getattr(player, "is_playable", None)
+        if callable(is_playable):
+            candidates = [track for track in candidates if is_playable(track)]
+        tracks = [result.track for result in rank_tracks(candidates, mood, 1.0)]
         if not tracks:
-            window.show_message(f"No {mood.value} songs yet. Put files in "
+            window.show_message(f"No playable {mood.value} songs yet. Put files in "
                                 f"music/{mood.key}/ and scan the library.")
             return
         player.set_queue(tracks, autoplay=True)
-        window.navigate("now_playing")
 
     def rescan() -> None:
         if emotions is not None and hasattr(emotions, "emit_once"):
@@ -201,7 +215,9 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     theme = ThemeManager(app)                          # starts on the last used theme
     services = create_services(args.mock, settings)
-    window = MainWindow(theme)
+    history = (ListeningHistoryTracker(services.player, services.repo)
+               if services.player is not None and services.repo is not None else None)
+    window = MainWindow(theme, player=services.player)
     pages = create_pages(services, theme)
     window.register_standard_pages(pages)
     wire(window, pages, services, theme)
@@ -213,6 +229,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         services.emotions.start()
 
     def shutdown() -> None:
+        if history is not None:
+            history.close()
         theme.shutdown()
         if services.emotions is not None:
             services.emotions.stop()

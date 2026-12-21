@@ -5,7 +5,7 @@ import re
 import cv2
 import mediapipe as mp
 
-from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, Slot
+from PySide6.QtCore import Qt, QTimer, QRectF, QPointF, Slot, Signal
 from PySide6.QtGui import (
     QImage,
     QPixmap,
@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (
 from config import CAMERA_INDEX
 from ai.camera_manager import CameraManager
 from ai.emotion_detector import EmotionDetector
+from ai.recommender import rank_tracks
 from core.theme_manager import THEMES
 from shared.event_bus import event_bus
 from shared.models import (
@@ -764,6 +765,18 @@ class GramophoneCamera(QWidget):
 # MAIN PAGE
 # ---------------------------------------------------------
 
+class MatchedTrackRow(QFrame):
+    """Double-click anywhere on the row to start its song."""
+    activated = Signal()
+
+    def mouseDoubleClickEvent(self, event):
+        if event.button() == Qt.MouseButton.LeftButton:
+            self.activated.emit()
+            event.accept()
+        else:
+            super().mouseDoubleClickEvent(event)
+
+
 class MoodDetectionPage(QWidget):
 
     def __init__(self, parent=None, repo=None, player=None):
@@ -773,6 +786,7 @@ class MoodDetectionPage(QWidget):
         self.repo = repo
         self.player = player
         self.matched_tracks = []
+        self.matched_scores = {}
         self.current_mood_source = None
         self._theme_palette = THEMES[MoodState.CALM]
         self._theme_colors, self._on_accent = shared_theme_colors(self._theme_palette)
@@ -828,6 +842,7 @@ class MoodDetectionPage(QWidget):
         self.feed_paused = False
         self.scan_in_progress = False
         self.mood_detected = False
+        self._camera_autoplay_pending = False
 
         self.current_mood = None
         self.current_confidence = 0.0
@@ -945,6 +960,22 @@ class MoodDetectionPage(QWidget):
 
         self.source_combo.setPalette(combo_palette)
         self.source_combo.view().setPalette(combo_palette)
+        # Explicit local text/base colors override inherited/global QSS.
+        self.ip_input.setPalette(combo_palette)
+        self.ip_input.setStyleSheet(f"""
+            QLineEdit#MoodCameraIP {{
+                color: {foreground}; background-color: {background};
+                border: 1px solid {colors[BORDER]}; border-radius: 8px;
+                padding: 7px 10px;
+                selection-color: {self._on_accent};
+                selection-background-color: {colors[OLIVE]};
+                placeholder-text-color: {colors[MUTED]};
+            }}
+            QLineEdit#MoodCameraIP:focus {{ border: 1px solid {colors[OLIVE]}; }}
+            QLineEdit#MoodCameraIP:disabled {{
+                color: {disabled_fg}; background-color: {disabled_bg};
+            }}
+        """)
         # Apply last, directly to this widget, so app-level QSS cannot hide
         # the closed combo box's current text.
         self.source_combo.setStyleSheet(f"""
@@ -988,8 +1019,9 @@ class MoodDetectionPage(QWidget):
 
     def _theme_subtree(self, root):
         for widget in [root, *root.findChildren(QWidget)]:
-            if widget is self.source_combo or widget is self.source_combo.view() or self.source_combo.isAncestorOf(widget):
-                continue  # Camera combo receives its own contrast-safe theme.
+            if (widget is self.ip_input or widget is self.source_combo
+                    or widget is self.source_combo.view() or self.source_combo.isAncestorOf(widget)):
+                continue  # Camera inputs receive their own contrast-safe theme.
             original = widget.property("moodifyOriginalStyle")
             if original is None:
                 original = widget.styleSheet()
@@ -1389,6 +1421,7 @@ class MoodDetectionPage(QWidget):
         layout.addLayout(source_row)
 
         self.ip_input = QLineEdit()
+        self.ip_input.setObjectName("MoodCameraIP")
         self.ip_input.setPlaceholderText(
             "http://192.168.x.x:8080/video"
         )
@@ -1443,6 +1476,7 @@ class MoodDetectionPage(QWidget):
 
     def clear_matched_songs(self, message):
         self.matched_tracks = []
+        self.matched_scores = {}
         while self.matched_rows_layout.count():
             item = self.matched_rows_layout.takeAt(0)
             widget = item.widget()
@@ -1466,7 +1500,9 @@ class MoodDetectionPage(QWidget):
             return
 
         try:
-            self.matched_tracks = list(self.repo.list_tracks(mood))
+            ranked = rank_tracks(self.repo.list_tracks(mood), mood, self.current_confidence)
+            self.matched_tracks = [result.track for result in ranked]
+            self.matched_scores = {id(result.track): result.match_percent for result in ranked}
         except Exception as error:
             self.songs_subtitle.setText("Could not load songs from the library.")
             print(f"[MOOD MUSIC ERROR] {error}")
@@ -1481,14 +1517,14 @@ class MoodDetectionPage(QWidget):
 
         # Show a compact preview; Play Mix uses the entire matching list.
         preview = self.matched_tracks[:5]
-        self.songs_subtitle.setText(f"{count} matching song(s) in your library.")
+        self.songs_subtitle.setText(f"{count} matching song(s), ranked by match score.")
         for song in preview:
             self.add_matched_song_row(song)
 
         if count > len(preview):
-            self.songs_note.setText(f"Showing {len(preview)} of {count}. Play Mix queues all matches.")
+            self.songs_note.setText(f"Showing {len(preview)} of {count}. Double-click to play; Play Mix queues all.")
         else:
-            self.songs_note.setText("Play Mix queues all matching songs.")
+            self.songs_note.setText("Double-click a song to play. Play Mix queues all matches.")
 
         self.play_mix_button.setEnabled(self.player is not None)
         self.play_mix_button.setToolTip(
@@ -1500,7 +1536,11 @@ class MoodDetectionPage(QWidget):
         print(f"[MOOD MUSIC] {mood.value}: {count} matching song(s)")
 
     def add_matched_song_row(self, song):
-        track = QFrame()
+        track = MatchedTrackRow()
+        if self.player is not None:
+            track.setCursor(Qt.CursorShape.PointingHandCursor)
+            track.setToolTip("Double-click to play this song")
+            track.activated.connect(lambda selected=song: self.play_matched_track(selected))
         track.setObjectName("TrackRow")
         track.setStyleSheet(
             f"""
@@ -1540,7 +1580,9 @@ class MoodDetectionPage(QWidget):
         title.setTextFormat(Qt.TextFormat.PlainText)
         title.setWordWrap(True)
         info.addWidget(title)
-        artist = make_label(f"{song.artist or 'Unknown Artist'} · {bpm}", 8, False, MUTED)
+        score = self.matched_scores.get(id(song))
+        match = f" · {score}% match" if score is not None else ""
+        artist = make_label(f"{song.artist or 'Unknown Artist'} · {bpm}{match}", 8, False, MUTED)
         artist.setTextFormat(Qt.TextFormat.PlainText)
         artist.setWordWrap(True)
         info.addWidget(artist)
@@ -1548,23 +1590,48 @@ class MoodDetectionPage(QWidget):
         track_layout.addWidget(album)
         track_layout.addLayout(info, 1)
         track_layout.addWidget(make_label(duration, 8, True, MUTED))
+        # Let the frame receive double-clicks even over text and album labels.
+        for child in track.findChildren(QLabel):
+            child.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
         self.matched_rows_layout.addWidget(track)
         self.track_rows.append(track)
         self._theme_subtree(track)
 
     @Slot()
     def play_matched_mix(self):
+        self._play_matched_tracks()
+
+    def play_matched_track(self, song):
+        self._play_matched_tracks(selected=song)
+
+    def _play_matched_tracks(self, selected=None):
         if self.player is None or not self.matched_tracks:
             return
         try:
-            # The existing player validates files and emits its own shared events.
-            self.player.set_queue(list(self.matched_tracks), autoplay=True)
+            tracks = list(self.matched_tracks)
+            # Match the real player's validation before calculating start_index;
+            # otherwise a missing file before the chosen song shifts the index.
+            is_playable = getattr(self.player, "is_playable", None)
+            if callable(is_playable):
+                tracks = [track for track in tracks if is_playable(track)]
+            if not tracks:
+                self.songs_note.setText("No playable audio files found for this mix.")
+                return
+            start_index = 0
+            if selected is not None:
+                start_index = next((i for i, track in enumerate(tracks)
+                                    if track is selected), None)
+                if start_index is None:
+                    self.songs_note.setText("This song is no longer available or playable.")
+                    return
+            self.player.set_queue(tracks, start_index=start_index, autoplay=True)
             count = len(self.player.queue)
             if count:
-                self.songs_note.setText(f"Mix requested: {count} song(s) in the player queue.")
+                requested = tracks[start_index]
+                self.songs_note.setText(f"Playback requested: {requested.title}")
             else:
                 self.songs_note.setText("No playable audio files found for this mix.")
-            print(f"[MOOD MUSIC] Play Mix: {count} song(s) queued")
+            print(f"[MOOD MUSIC] Playback requested: {count} song(s) queued")
         except Exception as error:
             self.songs_note.setText("Could not play this mix. Check the audio files.")
             print(f"[MOOD PLAY ERROR] {error}")
@@ -2019,6 +2086,7 @@ class MoodDetectionPage(QWidget):
             self.scan_timer.stop()
 
             self.scan_in_progress = False
+            self._camera_autoplay_pending = False
 
             self.stop_gesture_engine()
             self.emotion_detector.stop()
@@ -2260,6 +2328,7 @@ class MoodDetectionPage(QWidget):
             return
 
         self.scan_in_progress = True
+        self._camera_autoplay_pending = True
         self.mood_detected = False
         self.current_mood = None
         self.current_confidence = 0.0
@@ -2349,6 +2418,9 @@ class MoodDetectionPage(QWidget):
         if camera_reading and not self.camera_manager.is_running():
             return
 
+        autoplay = camera_reading and self._camera_autoplay_pending
+        if autoplay:
+            self._camera_autoplay_pending = False
         self.mood_detected = camera_reading
         self.current_mood = reading.mood
         self.current_confidence = reading.confidence
@@ -2387,11 +2459,14 @@ class MoodDetectionPage(QWidget):
             self.gesture_status.setText("SCAN MOOD FIRST")
 
         self.refresh_matched_songs(reading.mood)
+        if autoplay:
+            self.play_matched_mix()
 
     @Slot(object)
     def select_manual_mood(self, mood: MoodState):
         if self.scan_in_progress:
             return
+        self._camera_autoplay_pending = False
         # An explicit manual choice uses the same shared theme action as Home.
         # This also works when automatic camera-based theme switching is off.
         manager = getattr(self.window(), "theme_manager", None)
@@ -2405,6 +2480,10 @@ class MoodDetectionPage(QWidget):
             scores={m: float(m == mood) for m in MoodState},
             source="manual",
         ))
+        # The manual selection is an explicit playback request. The mood
+        # handler above refreshes the ranked list synchronously on the UI thread.
+        if self.current_mood == mood:
+            self.play_matched_mix()
 
     # -----------------------------------------------------
     # CONTROL STATES
@@ -2436,6 +2515,7 @@ class MoodDetectionPage(QWidget):
 
     def closeEvent(self, event):
 
+        self._camera_autoplay_pending = False
         self.camera_timer.stop()
         self.scan_timer.stop()
 
